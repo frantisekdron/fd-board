@@ -5,8 +5,10 @@
 // bez okna (Playwright). Na Macu jede přes GPU (Metal), snímek trvá pár sekund.
 //
 // Použití (prohlídka musí běžet na lokálním serveru, např. `python3 -m http.server 8766` ve složce prohlídky):
-//   node render_pozice.js --url http://localhost:8766/index.html --out ./rendery [--only foto-01,foto-02] [--w 1200]
+//   node render_pozice.js --url http://localhost:8766/index.html --out ./rendery [--only foto-01,foto-02] [--w 1200] [--slunce 2026-06-21T16:00]
 //
+// --slunce = datum a hodina, za jakých má do domu svítit (volitelně i počasí: 2026-10-10T15:00,polojasno).
+// Bez něj se použije chvíle nastavená v tour.json (apartment.sun).
 // Skript si tour.json při načtení upraví (bez fotek, značek a hotspotů), aby v renderu nebyly kroužky ani UI.
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -14,7 +16,7 @@ const path = require('path');
 
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const url = arg('url'); const out = arg('out', './rendery'); const only = arg('only') ? arg('only').split(',') : null;
-const W = Number(arg('w', 1200));
+const W = Number(arg('w', 1200)); const slunce = arg('slunce');
 if (!url) { console.error('Chybí --url'); process.exit(1); }
 fs.mkdirSync(out, { recursive: true });
 
@@ -30,7 +32,7 @@ fs.mkdirSync(out, { recursive: true });
   });
   const p = await ctx.newPage();
   p.on('pageerror', (e) => console.error('chyba stránky:', e.message));
-  await p.goto(url + (url.includes('?') ? '&' : '?') + 'debug=1');
+  await p.goto(url + (url.includes('?') ? '&' : '?') + 'debug=1' + (slunce ? '#slunce=' + slunce : ''));
   await p.waitForFunction(() => window.__tour && window.__tourDebug, null, { timeout: 120000 });
   await p.evaluate(() => window.__tour.ready);
   await p.waitForTimeout(3000);

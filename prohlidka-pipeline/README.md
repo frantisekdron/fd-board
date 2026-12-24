@@ -1,8 +1,9 @@
 # Pipeline pro FD 3D prohlídky
 
 Z adresy, půdorysu a fotek z inzerátu udělá podklady pro 3D prohlídku v našem enginu
-(stejný build jako „Mezonet 4+kk 3D“): `tour.json`, pozemek z katastru, výhled z oken,
-mapu lokality a AI fotky místností, které v prohlídce sedí přesně na 3D pohled.
+(build ze složky `prohlidky/horsovska`): `tour.json`, pozemek a okolí z katastru, slunce podle
+skutečné polohy domu, výhled z oken, mapu lokality a AI fotky místností, které v prohlídce sedí
+přesně na 3D pohled.
 
 Data konkrétních nemovitostí (adresy, fotky, kontakty) do tohohle repozitáře nepatří,
 repozitář je veřejný. Drž je ve vlastní složce zakázky mimo repo.
@@ -31,6 +32,15 @@ npx playwright install chromium
    v rámci domu (u na východ podél fasády, v na sever, počátek v JZ rohu). Podle obrysu
    zkalibruj půdorys: rozměry z výkresu musí sedět na obrys z katastru.
 
+   Do `site.json` k tomu spočítá:
+   - `location` a `northDeg`: zeměpisnou polohu a azimut horního okraje plánu od skutečného severu,
+   - `terrain`: výšky terénu do 190 m od domu (DMR 5G) vztažené k podlaze přízemí,
+   - `neighbors[].casti`: hmoty sousedních domů s výškou okapu, sklonem a směrem hřebene (DMP),
+   - `trees`: stromy s výškou a šířkou koruny (povrch minus terén, mimo budovy).
+
+   Podlaha přízemí je odhad 20 cm nad terénem u domu. Když projekt uvádí ±0,000 v m n. m.,
+   zadej ji přes `--podlaha 338.42`.
+
 2. **tour.json**
 
    Napiš skript zakázky podle `priklad_dum.py` s pomocí `tour_lib.py`: stěny s okny a dveřmi,
@@ -43,8 +53,36 @@ npx playwright install chromium
      (engine bere jako nástup hranu odvrácenou od druhého stupně). Stupeň aspoň 25 cm hluboký.
    - Skříně, obrazy a zrcadla nedávej na stěnu přes dveře (`offset` dveří je střed otvoru).
    - Přízemní dům je bez `levels` a bez klíče `level` (knihovna to řeší sama).
+   - Vchod dej jako `t.vstup(...)`, vypínače přes `t.vypinac(...)`. Bez vypínače se v místnosti
+     nedá večer rozsvítit.
 
-3. **Výhled z oken**
+3. **Okolí domu a slunce**
+
+   ```python
+   vnejsek = t.okoli("podklady/site.json", orto="podklady/orto.jpg", vjezd=[(4, 13.5)])
+   tour = t.build(..., site="podklady/site.json", vnejsek=vnejsek,
+                  slunce={"date": "today", "time": "14:00", "weather": "clear"})
+   ```
+
+   `okoli()` postaví terén, ulice, plot po hranici pozemku (s mezerami v místech `vjezd`), sousedy
+   a stromy; střechy z `gable_roof()` dostanou krytinu a okapy. Je to výchozí stav: dlažby, barvy
+   fasády, živé ploty a další detaily doplň podle fotek (`grounds`, `facade`, `hedges`, `plants`).
+
+   S polohou a severem se v prohlídce samo objeví tlačítko Slunce (klávesa J):
+   - **Čas**: datum, hodina, počasí a přehrání celého dne,
+   - **Místnosti**: ke každému oknu světová strana a kdy jím jde přímé slunce,
+   - **Místo**: klikneš na podlahu, zahradu nebo stěnu a vidíš, od kdy do kdy tam svítí,
+   - **Rok**: jak se osvětlení mění po měsících.
+
+   Vypočtené hodiny počítají se stínem domu, sousedů a plotů. Stromy vrhají stín jen v obraze,
+   do hodin se nepočítají. Odkaz na konkrétní chvíli je
+   `index.html#slunce=2026-06-21T20:15`, případně s počasím `,polojasno` nebo `,zatazeno`.
+
+   Sever zadávej vždycky skutečný. Kladový sever katastrální mapy (S-JTSK) se od něj v Česku liší
+   o 5 až 10°, slunce by pak chodilo o půl hodiny jinak. `katastr.py` to přepočítá sám; ručně
+   (`north_deg=`) jen když adresa v katastru není.
+
+4. **Výhled z oken** (byt ve vyšším patře nebo dům bez `okoli()`)
 
    ```
    python3 zem_ortofoto.py zakazka/podklady/site.json zakazka/podklady/orto.jpg prohlidka/tours/demo/vyhled/vyhled-zem.jpg --stred X Z --X0 10 --Z0 20
@@ -55,7 +93,7 @@ npx playwright install chromium
    (`ground.rect`, `cylinder`). Do `tour.json` pak `"backdrop": {"url": "vyhled/vyhled.json"}`
    a `"surroundings": "none"`, aby se nemíchaly vymyšlené vily se skutečným okolím.
 
-4. **Rendery pozic fotek**
+5. **Rendery pozic fotek**
 
    Spusť prohlídku lokálně (`python3 -m http.server 8766` ve složce prohlídky) a:
 
@@ -66,8 +104,9 @@ npx playwright install chromium
    Skript otevře prohlídku s `?debug=1`, kamerou skočí přes `window.__tour.setPose(...)` přesně
    na místo každé fotky z `tour.json` (pozice, směr, zorný úhel) a uloží snímek. Značky a UI
    v renderu nejsou. Když kamera skončí ve zdi nebo ve skříni, uprav pozici v `shot(...)`.
+   Hezké světlo si vybereš přes `--slunce 2026-06-21T16:00`.
 
-5. **AI fotky**
+6. **AI fotky**
 
    ```
    python3 ai_prompty.py prohlidka/tours/demo/tour.json styly.json zakazka/rendery > zakazka/ai_zadani.json
@@ -83,7 +122,7 @@ npx playwright install chromium
 
    Fotky se zmenší, vloží do `fotky/` a popisky dostanou „AI vizualizace podle 3D modelu“.
 
-6. **Televize, informace, půdorys, mapa**
+7. **Televize, informace, půdorys, mapa**
 
    Televize (`tv(...)`) pouští kanál z fotek místností, galerie (`listing.gallery`, sem patří
    skutečné fotky z inzerátu s `"kind": "photo"`), informací z `listing`, půdorysů
@@ -93,9 +132,9 @@ npx playwright install chromium
 
 | soubor | co dělá |
 | --- | --- |
-| `katastr.py` | adresa → parcely, budovy, ulice, ortofoto, mapa ZTM10 |
-| `tour_lib.py` | stavba `tour.json` v rámci domu (stěny, otvory, místnosti, schody, střecha, fotky) |
-| `priklad_dum.py` | ukázkový dům, ověřený v enginu |
+| `katastr.py` | adresa → parcely, budovy, ulice, poloha a sever, terén, sousedé, stromy, ortofoto, mapa ZTM10 |
+| `tour_lib.py` | stavba `tour.json` v rámci domu (stěny, otvory, místnosti, schody, střecha, okolí, slunce, fotky) |
+| `priklad_dum.py` | ukázkový dům, ověřený v enginu; se `site.json` i na skutečné adrese |
 | `zem_ortofoto.py` | ortofoto do souřadnic enginu (zem výhledu) |
 | `vyhled_panorama.js` | panorama okolí z katastru (válec výhledu) |
 | `render_pozice.js` | rendery z enginu na pozicích fotek (podklad pro AI) |

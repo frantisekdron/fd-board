@@ -104,23 +104,40 @@ npx playwright install chromium
    Skript otevře prohlídku s `?debug=1`, kamerou skočí přes `window.__tour.setPose(...)` přesně
    na místo každé fotky z `tour.json` (pozice, směr, zorný úhel) a uloží snímek. Značky a UI
    v renderu nejsou. Když kamera skončí ve zdi nebo ve skříni, uprav pozici v `shot(...)`.
+   Dveře nastaví podle `doors` u fotky a v místnosti se zrcadlem počká, až se v něm objeví odraz.
    Hezké světlo si vybereš přes `--slunce 2026-06-21T16:00`.
 
 6. **AI fotky**
 
    ```
-   python3 ai_prompty.py prohlidka/tours/demo/tour.json styly.json zakazka/rendery > zakazka/ai_zadani.json
+   python3 ai_prompty.py prohlidka/tours/demo/tour.json styly.json zakazka/rendery zakazka/ai_vystup > zakazka/ai_zadani.json
    ```
 
-   Pro každou fotku vznikne zadání: render (kompozice), volitelně skutečná fotka z inzerátu
-   (styl) a prompt. Generuje se v Higgsfieldu modelem Nano Banana 2 (1k, 3:2), asi 1,5 kreditu
-   za fotku, například přes Clauda s konektorem Higgsfield. Výsledky ulož jako `foto-01.png` …
+   Pro každou fotku vznikne zadání: render (kompozice), předloha (materiály) a prompt. Generuje se
+   v Higgsfieldu modelem Nano Banana 2 (2k, 3:2), 2 kredity za fotku, například přes Clauda
+   s konektorem Higgsfield. Výsledky ulož jako `foto-01.png` …
+
+   Fotky se dělají ve dvou vlnách:
+   - **Vlna 1** je první fotka každé místnosti. Předlohou je skutečná fotka z inzerátu, když je.
+   - **Vlna 2** jsou další fotky téže místnosti. Předlohou je hotová fotka z vlny 1, jinak by
+     každá ukazovala jinou postel, podlahu nebo kuchyň.
+
+   Po každé vlně porovnej fotky s rendery vedle sebe:
+
+   ```
+   python3 porovnej.py zakazka/rendery zakazka/ai_vystup zakazka/porovnani.jpg
+   ```
+
+   AI nejčastěji změní barvu rámů oken (hlavně střešních), podlahu v místnosti za dveřmi, nábytek
+   v zrcadle nebo roční dobu za oknem. Přidá i věc, která je v promptu, ale na renderu není.
+   Takovou fotku pusť znovu s přesnějším `zaber` ve `styly.json`.
 
    ```
    python3 vloz_fotky.py zakazka/ai_vystup prohlidka/tours/demo
    ```
 
    Fotky se zmenší, vloží do `fotky/` a popisky dostanou „AI vizualizace podle 3D modelu“.
+   Popisky pak projdi ještě jednou proti hotové fotce, ať neslibují okno, které na ní není.
 
 7. **Televize, informace, půdorys, mapa**
 
@@ -138,7 +155,8 @@ npx playwright install chromium
 | `zem_ortofoto.py` | ortofoto do souřadnic enginu (zem výhledu) |
 | `vyhled_panorama.js` | panorama okolí z katastru (válec výhledu) |
 | `render_pozice.js` | rendery z enginu na pozicích fotek (podklad pro AI) |
-| `ai_prompty.py` | zadání AI fotek pro každou pozici |
+| `ai_prompty.py` | zadání AI fotek pro každou pozici, ve dvou vlnách |
+| `porovnej.py` | kontrolní list: render a AI fotka vedle sebe |
 | `vloz_fotky.py` | vložení hotových AI fotek do prohlídky |
 | `stromy_glb.py` | low-poly stromy a keře (.glb) pro zeleň podél plotů podle ortofota |
 

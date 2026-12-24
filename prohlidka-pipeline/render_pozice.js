@@ -40,7 +40,12 @@ fs.mkdirSync(out, { recursive: true });
   await p.evaluate(() => { const cs = [...document.querySelectorAll('canvas')]; const big = cs.sort((a, c) => c.width * c.height - a.width * a.height)[0]; cs.forEach((c) => { if (c !== big) c.style.display = 'none'; }); });
   for (const ph of tour.photos) {
     if (only && !only.includes(ph.id)) continue;
+    // dveře jako na fotce (photos[].doors), ať záběr nezakrývá otevřené křídlo
+    await p.evaluate((d) => { for (const [ids, open] of [[d.open, true], [d.closed, false]]) for (const id of ids || []) { const now = window.__tourDebug.doorOpen(id); if (now !== null && now !== open) window.__tourDebug.activate(id); } }, ph.doors || {});
     const ok = await p.evaluate((ph) => window.__tour.setPose({ position: ph.position, yaw: ph.yaw, pitch: ph.pitch ?? 0, hfov: ph.hfov, frameAspect: ph.aspect ?? 1.5 }), ph);
+    // zrcadla na stejném podlaží se zachytí až chvíli po příchodu: počkat na ně (nejvýš 45 s), jinak by na snímku byla šedá
+    await p.waitForFunction((at) => (window.__tourDebug.mirrors?.() ?? []).every((m) => m.captured || Math.abs(m.probe[1] - at[1]) > 1.5 || Math.hypot(m.probe[0] - at[0], m.probe[2] - at[2]) > 7), ph.position, { timeout: 45000 })
+      .catch(() => console.error(ph.id, 'zrcadlo se nestihlo vykreslit'));
     await p.waitForTimeout(process.platform === 'linux' ? 3500 : 1200);
     const f = path.join(out, `${ph.id}.png`);
     await p.screenshot({ path: f, timeout: 120000 });

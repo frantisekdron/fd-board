@@ -22,7 +22,7 @@ jobs:
           set -e
           BR="${GITHUB_REF#refs/heads/}"
           git config user.name "fd-cloud-bot"
-          git config user.email "frantisekdron@gmail.com"
+          git config user.email "252506539+frantisekdron@users.noreply.github.com"
           git fetch -q --depth 1 origin "$BR"
           git diff --name-only --diff-filter=AM HEAD FETCH_HEAD -- 'n/*.html' > /tmp/files || true
           cat /tmp/files
